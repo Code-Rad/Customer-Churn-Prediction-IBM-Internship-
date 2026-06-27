@@ -12,6 +12,7 @@ from src.models.trainer import build_all_models, build_stacked_ensemble, train_m
 from src.models.tuner import tune_xgboost, build_tuned_xgboost
 from src.explainability.shap_analyzer import ShapAnalyzer
 from src.models.predictor import calibrate_model, assign_risk_tiers, predict_batch, get_tier_summary
+from src.pipeline import run_pipeline
 from src.models.evaluator import (
     evaluate_model, compare_models,
     find_f1_optimal_threshold, find_cost_optimal_threshold,
@@ -468,3 +469,53 @@ def test_get_tier_summary_has_all_tiers():
     summary = get_tier_summary(pred_df)
     assert set(summary["risk_tier"]).issubset({"Low", "Medium", "High", "Critical"})
     assert summary["count"].sum() == len(probs)
+
+
+# --- Pipeline output tests (check artefacts from the training run) ---
+
+def _processed_dir():
+    from pathlib import Path
+    cfg = load_config()
+    root = Path(__file__).parent.parent
+    return root / cfg.paths.processed_data
+
+
+def test_pipeline_produced_evaluation_report():
+    """Evaluation report JSON must exist and contain at least 5 models."""
+    import json
+    report_path = _processed_dir() / "evaluation_report.json"
+    assert report_path.exists(), "evaluation_report.json missing — run pipeline first"
+    with open(report_path) as f:
+        report = json.load(f)
+    assert len(report) >= 5
+
+
+def test_pipeline_produced_model_comparison_csv():
+    """Model comparison CSV must exist and have roc_auc column."""
+    import pandas as pd
+    csv_path = _processed_dir() / "model_comparison.csv"
+    assert csv_path.exists(), "model_comparison.csv missing — run pipeline first"
+    df = pd.read_csv(csv_path)
+    assert "roc_auc" in df.columns
+    assert len(df) >= 5
+
+
+def test_pipeline_produced_test_predictions():
+    """Test predictions CSV must exist with required columns."""
+    import pandas as pd
+    csv_path = _processed_dir() / "test_predictions.csv"
+    assert csv_path.exists(), "test_predictions.csv missing — run pipeline first"
+    df = pd.read_csv(csv_path)
+    assert {"churn_probability", "churn_prediction", "risk_tier"}.issubset(df.columns)
+    assert len(df) == 1409  # full test set
+
+
+def test_pipeline_best_model_roc_auc_target():
+    """Best model must exceed 0.82 ROC-AUC (tuned XGBoost target)."""
+    import json
+    report_path = _processed_dir() / "evaluation_report.json"
+    assert report_path.exists(), "evaluation_report.json missing — run pipeline first"
+    with open(report_path) as f:
+        report = json.load(f)
+    best_auc = max(m["roc_auc"] for m in report.values())
+    assert best_auc > 0.82, f"Best ROC-AUC {best_auc:.4f} below 0.82 target"

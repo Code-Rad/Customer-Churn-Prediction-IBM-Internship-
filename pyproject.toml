@@ -37,6 +37,7 @@ python_files = ["test_*.py"]
 python_functions = ["test_*"]
 filterwarnings = [
     "ignore::PendingDeprecationWarning:shap",
+    "ignore::UserWarning:sklearn.utils.validation",
 ]
 
 [tool.ruff]

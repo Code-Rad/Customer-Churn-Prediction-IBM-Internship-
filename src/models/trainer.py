@@ -226,5 +226,5 @@ def save_model(
         with open(meta_path, "w") as f:
             json.dump(meta, f, indent=2)
 
-    logger.info(f"Saved {model_name} → {model_path}")
+    logger.info(f"Saved {model_name} -> {model_path}")
     return str(model_path)
