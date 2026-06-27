@@ -8,6 +8,7 @@ from src.data.validator import validate_data
 from src.data.preprocessor import split_data, build_preprocessor, build_nn_preprocessor, get_feature_names
 from src.features.engineer import FeatureEngineer
 from src.models.trainer import build_all_models, build_stacked_ensemble, train_model
+from src.models.tuner import tune_xgboost, build_tuned_xgboost
 
 
 def test_config_loads():
@@ -210,3 +211,43 @@ def test_random_forest_trains_and_predicts():
     rf = train_model(models["random_forest"], X_train, y_train, "random_forest")
     probs = rf.predict_proba(X_test)
     assert probs.shape == (len(X_test), 2)
+
+
+# --- Tuner tests (fast: 5 trials only) ---
+
+def _cfg_with_5_trials():
+    """Return config with optuna_trials overridden to 5 for speed."""
+    cfg = load_config()
+    cfg.models.optuna_trials = 5
+    return cfg
+
+
+def test_tune_xgboost_returns_dict_with_required_keys():
+    X_train, X_test, y_train, y_test, _ = _get_processed_data()
+    cfg = _cfg_with_5_trials()
+    best_params = tune_xgboost(X_train, y_train, cfg)
+    required = {
+        "n_estimators", "max_depth", "learning_rate",
+        "subsample", "colsample_bytree", "min_child_weight",
+        "gamma", "reg_alpha", "reg_lambda",
+        "scale_pos_weight", "random_state",
+    }
+    assert required.issubset(set(best_params.keys()))
+
+
+def test_tune_xgboost_scale_pos_weight_fixed():
+    X_train, X_test, y_train, y_test, _ = _get_processed_data()
+    cfg = _cfg_with_5_trials()
+    best_params = tune_xgboost(X_train, y_train, cfg)
+    assert best_params["scale_pos_weight"] == 2.77
+
+
+def test_build_tuned_xgboost_trains_and_predicts():
+    X_train, X_test, y_train, y_test, _ = _get_processed_data()
+    cfg = _cfg_with_5_trials()
+    best_params = tune_xgboost(X_train, y_train, cfg)
+    model = build_tuned_xgboost(best_params)
+    model.fit(X_train, y_train)
+    probs = model.predict_proba(X_test)
+    assert probs.shape == (len(X_test), 2)
+    assert (probs >= 0).all() and (probs <= 1).all()
