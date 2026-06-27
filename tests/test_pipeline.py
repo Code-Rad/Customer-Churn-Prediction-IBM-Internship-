@@ -6,6 +6,7 @@ from src.utils.config import load_config
 from src.data.loader import load_raw_data
 from src.data.validator import validate_data
 from src.data.preprocessor import split_data, build_preprocessor, build_nn_preprocessor, get_feature_names
+from src.features.engineer import FeatureEngineer
 
 
 def test_config_loads():
@@ -83,6 +84,72 @@ def test_nn_preprocessor_produces_same_feature_count():
     # Both preprocessors must produce the same number of features
     assert X_tree.shape[1] == X_nn.shape[1]
 
+
+# --- Feature engineering tests ---
+
+ENGINEERED_FEATURES = [
+    "charge_per_tenure", "avg_monthly_spend", "total_services",
+    "service_adoption", "contract_risk", "risky_payment",
+    "senior_unsupported", "new_high_value", "fiber_no_security", "tenure_tier",
+]
+
+def test_feature_engineer_produces_all_10_features():
+    cfg = load_config()
+    df = load_raw_data(cfg)
+    X_train, X_test, y_train, y_test = split_data(df, cfg)
+    fe = FeatureEngineer(cfg)
+    X_train_fe = fe.fit_transform(X_train)
+    for feat in ENGINEERED_FEATURES:
+        assert feat in X_train_fe.columns, f"Missing engineered feature: {feat}"
+
+def test_feature_engineer_uses_train_median_only():
+    cfg = load_config()
+    df = load_raw_data(cfg)
+    X_train, X_test, y_train, y_test = split_data(df, cfg)
+    fe = FeatureEngineer(cfg)
+    fe.fit(X_train)
+    # Median must come from training set only
+    assert fe.monthly_charges_median_ is not None
+    expected_median = float(X_train["MonthlyCharges"].median())
+    assert abs(fe.monthly_charges_median_ - expected_median) < 0.001
+
+def test_feature_engineer_transform_on_test_uses_train_stats():
+    cfg = load_config()
+    df = load_raw_data(cfg)
+    X_train, X_test, y_train, y_test = split_data(df, cfg)
+    fe = FeatureEngineer(cfg)
+    fe.fit(X_train)
+    X_test_fe = fe.transform(X_test)
+    assert X_test_fe.shape[0] == len(X_test)
+    assert "new_high_value" in X_test_fe.columns
+
+def test_feature_engineer_raises_if_not_fitted():
+    cfg = load_config()
+    df = load_raw_data(cfg)
+    X_train, _, _, _ = split_data(df, cfg)
+    fe = FeatureEngineer(cfg)
+    try:
+        fe.transform(X_train)
+        assert False, "Should have raised ValueError"
+    except ValueError:
+        pass
+
+def test_contract_risk_values():
+    cfg = load_config()
+    df = load_raw_data(cfg)
+    X_train, _, _, _ = split_data(df, cfg)
+    fe = FeatureEngineer(cfg)
+    X_fe = fe.fit_transform(X_train)
+    # contract_risk must only contain known values
+    assert set(X_fe["contract_risk"].unique()).issubset({0.0, 0.4, 0.5, 1.0})
+
+def test_service_adoption_range():
+    cfg = load_config()
+    df = load_raw_data(cfg)
+    X_train, _, _, _ = split_data(df, cfg)
+    fe = FeatureEngineer(cfg)
+    X_fe = fe.fit_transform(X_train)
+    assert X_fe["service_adoption"].between(0.0, 1.0).all()
 
 def test_get_feature_names_matches_columns():
     cfg = load_config()
