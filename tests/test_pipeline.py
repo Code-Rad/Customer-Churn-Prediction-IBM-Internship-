@@ -10,6 +10,7 @@ from src.data.preprocessor import split_data, build_preprocessor, build_nn_prepr
 from src.features.engineer import FeatureEngineer
 from src.models.trainer import build_all_models, build_stacked_ensemble, train_model
 from src.models.tuner import tune_xgboost, build_tuned_xgboost
+from src.explainability.shap_analyzer import ShapAnalyzer
 from src.models.evaluator import (
     evaluate_model, compare_models,
     find_f1_optimal_threshold, find_cost_optimal_threshold,
@@ -338,3 +339,72 @@ def test_build_tuned_xgboost_trains_and_predicts():
     probs = model.predict_proba(X_test)
     assert probs.shape == (len(X_test), 2)
     assert (probs >= 0).all() and (probs <= 1).all()
+
+
+# --- SHAP tests ---
+
+def _get_shap_setup():
+    """Return fitted XGBoost + preprocessed test data for SHAP tests."""
+    X_train, X_test, y_train, y_test, cfg = _get_processed_data()
+    pipe = build_preprocessor(cfg)
+    # Already preprocessed in _get_processed_data — re-run to get feature names
+    from src.data.preprocessor import get_feature_names, build_preprocessor as _bp
+    from src.features.engineer import FeatureEngineer
+    from src.data.loader import load_raw_data
+    from src.data.preprocessor import split_data
+
+    df = load_raw_data(cfg)
+    X_tr, X_te, y_tr, y_te = split_data(df, cfg)
+    fe = FeatureEngineer(cfg)
+    X_tr_fe = fe.fit_transform(X_tr)
+    X_te_fe = fe.transform(X_te)
+    prep = _bp(cfg)
+    X_tr_p = prep.fit_transform(X_tr_fe)
+    X_te_p = prep.transform(X_te_fe)
+    feat_names = get_feature_names(prep)
+
+    from src.models.trainer import build_all_models, train_model
+    models = build_all_models(cfg)
+    xgb = train_model(models["xgboost"], X_tr_p, y_tr.values, "xgboost")
+    return xgb, X_te_p, feat_names
+
+
+def test_shap_global_importance_returns_dataframe():
+    xgb, X_test, feat_names = _get_shap_setup()
+    analyzer = ShapAnalyzer(xgb, feat_names)
+    analyzer.fit(X_test)
+    df = analyzer.global_importance(top_n=10)
+    import pandas as pd
+    assert isinstance(df, pd.DataFrame)
+    assert len(df) == 10
+    assert "feature" in df.columns and "mean_abs_shap" in df.columns
+    # Sorted descending
+    assert df["mean_abs_shap"].is_monotonic_decreasing
+
+
+def test_shap_local_explanation_returns_all_features():
+    xgb, X_test, feat_names = _get_shap_setup()
+    analyzer = ShapAnalyzer(xgb, feat_names)
+    analyzer.fit(X_test)
+    local = analyzer.local_explanation(0)
+    assert len(local) == len(feat_names)
+    assert "feature" in local.columns and "shap_value" in local.columns
+
+
+def test_shap_raises_before_fit():
+    cfg = load_config()
+    from src.models.trainer import build_all_models
+    models = build_all_models(cfg)
+    analyzer = ShapAnalyzer(models["xgboost"], ["f1", "f2"])
+    try:
+        analyzer.global_importance()
+        assert False, "Should have raised RuntimeError"
+    except RuntimeError:
+        pass
+
+
+def test_shap_expected_value_is_float():
+    xgb, X_test, feat_names = _get_shap_setup()
+    analyzer = ShapAnalyzer(xgb, feat_names)
+    analyzer.fit(X_test)
+    assert isinstance(analyzer.expected_value, float)
