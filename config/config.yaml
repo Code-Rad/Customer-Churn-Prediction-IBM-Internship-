@@ -1,0 +1,45 @@
+dataset:
+  path: "data/raw/WA_Fn-UseC_-Telco-Customer-Churn.csv"
+  target_column: "Churn"
+  customer_id_column: "customerID"
+  sector: "telecom"
+
+preprocessing:
+  test_size: 0.20
+  random_state: 42
+  handle_missing: "domain_impute"
+
+features:
+  drop_columns: ["customerID"]
+  engineer_features: true
+  categorical_encoding: "onehot"
+
+models:
+  primary: "xgboost"
+  train_all: true
+  cv_folds: 5
+  optuna_trials: 150
+  metric: "roc_auc"
+
+thresholds:
+  low_risk: 0.25
+  medium_risk: 0.50
+  high_risk: 0.75
+
+neural_network:
+  hidden_layer_sizes: [64, 32]
+  alpha: 0.001
+  max_iter: 100
+  n_iter_no_change: 10
+  learning_rate_init: 0.001
+
+business:
+  avg_customer_monthly_value: 65.0
+  currency: "USD"
+  retention_success_rate: 0.35
+
+paths:
+  raw_data: "data/raw"
+  processed_data: "data/processed"
+  models: "data/models"
+  logs: "logs"
