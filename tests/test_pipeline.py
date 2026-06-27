@@ -7,6 +7,7 @@ from src.data.loader import load_raw_data
 from src.data.validator import validate_data
 from src.data.preprocessor import split_data, build_preprocessor, build_nn_preprocessor, get_feature_names
 from src.features.engineer import FeatureEngineer
+from src.models.trainer import build_all_models, build_stacked_ensemble, train_model
 
 
 def test_config_loads():
@@ -159,3 +160,53 @@ def test_get_feature_names_matches_columns():
     X_train_t = pipe.fit_transform(X_train)
     names = get_feature_names(pipe)
     assert len(names) == X_train_t.shape[1]
+
+
+# --- Model trainer tests ---
+
+def test_build_all_models_returns_5():
+    cfg = load_config()
+    models = build_all_models(cfg)
+    assert len(models) == 5
+    expected_keys = {"logistic_regression", "random_forest", "neural_network", "lightgbm", "xgboost"}
+    assert set(models.keys()) == expected_keys
+
+
+def test_build_stacked_ensemble_has_2_base_estimators():
+    cfg = load_config()
+    stack = build_stacked_ensemble(cfg)
+    assert len(stack.estimators) == 2
+    names = [name for name, _ in stack.estimators]
+    assert "xgboost" in names
+    assert "lightgbm" in names
+
+
+def _get_processed_data():
+    """Helper: returns preprocessed train/test arrays for model tests."""
+    cfg = load_config()
+    df = load_raw_data(cfg)
+    X_train, X_test, y_train, y_test = split_data(df, cfg)
+    fe = FeatureEngineer(cfg)
+    X_train_fe = fe.fit_transform(X_train)
+    X_test_fe = fe.transform(X_test)
+    pipe = build_preprocessor(cfg)
+    X_train_p = pipe.fit_transform(X_train_fe)
+    X_test_p = pipe.transform(X_test_fe)
+    return X_train_p, X_test_p, y_train.values, y_test.values, cfg
+
+
+def test_logistic_regression_trains_and_predicts():
+    X_train, X_test, y_train, y_test, cfg = _get_processed_data()
+    models = build_all_models(cfg)
+    lr = train_model(models["logistic_regression"], X_train, y_train, "logistic_regression")
+    probs = lr.predict_proba(X_test)
+    assert probs.shape == (len(X_test), 2)
+    assert (probs >= 0).all() and (probs <= 1).all()
+
+
+def test_random_forest_trains_and_predicts():
+    X_train, X_test, y_train, y_test, cfg = _get_processed_data()
+    models = build_all_models(cfg)
+    rf = train_model(models["random_forest"], X_train, y_train, "random_forest")
+    probs = rf.predict_proba(X_test)
+    assert probs.shape == (len(X_test), 2)
