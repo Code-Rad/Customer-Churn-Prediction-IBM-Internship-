@@ -31,6 +31,7 @@ Usage:
 from __future__ import annotations
 
 import json
+import joblib
 from pathlib import Path
 
 import numpy as np
@@ -54,6 +55,7 @@ from src.models.trainer import (
     train_model,
 )
 from src.models.tuner import build_tuned_xgboost, tune_xgboost
+from sklearn.metrics import roc_curve as _sk_roc_curve, precision_recall_curve as _sk_pr_curve
 from src.utils.config import load_config
 from src.utils.logger import get_logger
 
@@ -236,6 +238,47 @@ def run_pipeline(config_path: str | None = None) -> dict:
     comparison_df.to_csv(comparison_path, index=False)
     logger.info(f"Model comparison -> {comparison_path}")
 
+    # ROC and PR curve coordinates for all models (dashboard needs these)
+    roc_curves_data: dict = {}
+    for name, model in trained.items():
+        X_te = X_test_nn if name == "neural_network" else X_test
+        try:
+            y_prob = model.predict_proba(X_te)[:, 1]
+            fpr, tpr, _ = _sk_roc_curve(y_test_np, y_prob)
+            prec, rec, _ = _sk_pr_curve(y_test_np, y_prob)
+            roc_curves_data[name] = {
+                "fpr": fpr.tolist(),
+                "tpr": tpr.tolist(),
+                "precision": prec.tolist(),
+                "recall": rec.tolist(),
+            }
+        except Exception as exc:
+            logger.warning(f"Curve data failed for {name}: {exc}")
+
+    roc_path = processed_dir / "roc_curves.json"
+    with open(roc_path, "w") as f:
+        json.dump(roc_curves_data, f)
+    logger.info(f"ROC/PR curve data -> {roc_path}")
+
+    # SHAP values matrix + feature names for per-customer dashboard
+    shap_values_path = processed_dir / "shap_values.npy"
+    np.save(shap_values_path, shap_analyzer.shap_values)
+    shap_feat_path = processed_dir / "shap_feature_names.json"
+    with open(shap_feat_path, "w") as f:
+        json.dump(feature_names, f)
+    logger.info(f"SHAP values matrix -> {shap_values_path}")
+
+    # Save fitted preprocessors for score-new-customers page
+    prep_bundle = {
+        "feature_engineer": fe,
+        "preprocessor_tree": prep_tree,
+        "preprocessor_nn": prep_nn,
+        "feature_names": feature_names,
+    }
+    prep_path = processed_dir / "preprocessors.joblib"
+    joblib.dump(prep_bundle, prep_path)
+    logger.info(f"Preprocessors -> {prep_path}")
+
     # Test set predictions from best calibrated model
     best_model_name = comparison_df.iloc[0]["model_name"]
     best_model = trained[best_model_name]
@@ -249,9 +292,16 @@ def run_pipeline(config_path: str | None = None) -> dict:
         threshold=best_threshold,
         customer_ids=customer_ids,
     )
+    # Also add y_true for dashboard filtering
+    predictions_df["actual_churn"] = y_test_np
     predictions_path = processed_dir / "test_predictions.csv"
     predictions_df.to_csv(predictions_path, index=False)
     logger.info(f"Test predictions -> {predictions_path}")
+
+    # Save best model name for dashboard to know which model was primary
+    meta = {"best_model": best_model_name, "threshold": best_threshold}
+    with open(processed_dir / "pipeline_meta.json", "w") as f:
+        json.dump(meta, f, indent=2)
 
     # ------------------------------------------------------------------ #
     # Final summary
