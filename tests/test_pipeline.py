@@ -1,5 +1,6 @@
 import sys
 import os
+import numpy as np
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from src.utils.config import load_config
@@ -9,6 +10,11 @@ from src.data.preprocessor import split_data, build_preprocessor, build_nn_prepr
 from src.features.engineer import FeatureEngineer
 from src.models.trainer import build_all_models, build_stacked_ensemble, train_model
 from src.models.tuner import tune_xgboost, build_tuned_xgboost
+from src.models.evaluator import (
+    evaluate_model, compare_models,
+    find_f1_optimal_threshold, find_cost_optimal_threshold,
+    ks_statistic, lift_curve,
+)
 
 
 def test_config_loads():
@@ -240,6 +246,87 @@ def test_tune_xgboost_scale_pos_weight_fixed():
     cfg = _cfg_with_5_trials()
     best_params = tune_xgboost(X_train, y_train, cfg)
     assert best_params["scale_pos_weight"] == 2.77
+
+
+# --- Evaluator tests ---
+
+def _get_dummy_predictions():
+    """Return synthetic y_true / y_prob for evaluator unit tests (no training needed)."""
+    rng = np.random.default_rng(42)
+    n = 500
+    y_true = rng.integers(0, 2, size=n)
+    # Probabilities correlated with labels (realistic-ish)
+    y_prob = np.clip(y_true * 0.6 + rng.uniform(-0.3, 0.4, size=n), 0.01, 0.99)
+    return y_true, y_prob
+
+
+def test_f1_threshold_in_unit_range():
+    y_true, y_prob = _get_dummy_predictions()
+    t = find_f1_optimal_threshold(y_true, y_prob)
+    assert 0.0 < t < 1.0
+
+
+def test_cost_threshold_in_unit_range():
+    cfg = load_config()
+    y_true, y_prob = _get_dummy_predictions()
+    t = find_cost_optimal_threshold(y_true, y_prob, cfg)
+    assert 0.0 < t < 1.0
+
+
+def test_ks_statistic_range():
+    y_true, y_prob = _get_dummy_predictions()
+    ks = ks_statistic(y_true, y_prob)
+    assert 0.0 <= ks <= 100.0
+
+
+def test_lift_curve_has_10_deciles():
+    y_true, y_prob = _get_dummy_predictions()
+    result = lift_curve(y_true, y_prob)
+    assert len(result["decile"]) == 10
+    assert len(result["lift"]) == 10
+    assert len(result["cum_gains"]) == 10
+
+
+def test_lift_curve_first_decile_greater_than_one():
+    """Top decile lift must be > 1 when model is better than random."""
+    y_true, y_prob = _get_dummy_predictions()
+    result = lift_curve(y_true, y_prob)
+    assert result["lift"][0] > 1.0
+
+
+def test_evaluate_model_returns_all_metric_keys():
+    cfg = load_config()
+    y_true, y_prob = _get_dummy_predictions()
+    metrics = evaluate_model("test_model", y_true, y_prob, cfg)
+    required_keys = {
+        "roc_auc", "pr_auc", "f1_score", "precision", "recall",
+        "mcc", "ks_statistic", "brier_score",
+        "revenue_at_risk", "retention_roi",
+        "calibration", "lift_curve",
+        "threshold_f1_optimal", "threshold_cost_optimal",
+    }
+    assert required_keys.issubset(set(metrics.keys()))
+
+
+def test_evaluate_model_roc_auc_above_random():
+    cfg = load_config()
+    y_true, y_prob = _get_dummy_predictions()
+    metrics = evaluate_model("test_model", y_true, y_prob, cfg)
+    # Our synthetic probs are correlated with labels → should beat random
+    assert metrics["roc_auc"] > 0.5
+
+
+def test_compare_models_returns_dataframe():
+    cfg = load_config()
+    y_true, y_prob = _get_dummy_predictions()
+    m1 = evaluate_model("model_a", y_true, y_prob, cfg)
+    m2 = evaluate_model("model_b", y_true, y_prob * 0.9, cfg)
+    df = compare_models({"model_a": m1, "model_b": m2})
+    import pandas as pd
+    assert isinstance(df, pd.DataFrame)
+    assert len(df) == 2
+    # Sorted by roc_auc descending
+    assert df.iloc[0]["roc_auc"] >= df.iloc[1]["roc_auc"]
 
 
 def test_build_tuned_xgboost_trains_and_predicts():
