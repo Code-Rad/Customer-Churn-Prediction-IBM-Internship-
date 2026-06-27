@@ -11,6 +11,7 @@ from src.features.engineer import FeatureEngineer
 from src.models.trainer import build_all_models, build_stacked_ensemble, train_model
 from src.models.tuner import tune_xgboost, build_tuned_xgboost
 from src.explainability.shap_analyzer import ShapAnalyzer
+from src.models.predictor import calibrate_model, assign_risk_tiers, predict_batch, get_tier_summary
 from src.models.evaluator import (
     evaluate_model, compare_models,
     find_f1_optimal_threshold, find_cost_optimal_threshold,
@@ -408,3 +409,62 @@ def test_shap_expected_value_is_float():
     analyzer = ShapAnalyzer(xgb, feat_names)
     analyzer.fit(X_test)
     assert isinstance(analyzer.expected_value, float)
+
+
+# --- Predictor tests ---
+
+def test_assign_risk_tiers_labels():
+    cfg = load_config()
+    probs = np.array([0.10, 0.30, 0.60, 0.85])
+    tiers = assign_risk_tiers(probs, cfg)
+    assert tiers[0] == "Low"
+    assert tiers[1] == "Medium"
+    assert tiers[2] == "High"
+    assert tiers[3] == "Critical"
+
+
+def test_predict_batch_returns_correct_shape():
+    X_train, X_test, y_train, y_test, cfg = _get_processed_data()
+    models = build_all_models(cfg)
+    xgb = train_model(models["xgboost"], X_train, y_train, "xgboost")
+    df = predict_batch(xgb, X_test, cfg, threshold=0.5)
+    assert len(df) == len(X_test)
+    assert {"churn_probability", "churn_prediction", "risk_tier"}.issubset(df.columns)
+
+
+def test_predict_batch_with_customer_ids():
+    X_train, X_test, y_train, y_test, cfg = _get_processed_data()
+    models = build_all_models(cfg)
+    xgb = train_model(models["xgboost"], X_train, y_train, "xgboost")
+    ids = [f"CUST_{i}" for i in range(len(X_test))]
+    df = predict_batch(xgb, X_test, cfg, threshold=0.5, customer_ids=ids)
+    assert "customer_id" in df.columns
+    assert df["customer_id"].iloc[0] == "CUST_0"
+
+
+def test_calibrate_model_produces_valid_probs():
+    X_train, X_test, y_train, y_test, cfg = _get_processed_data()
+    models = build_all_models(cfg)
+    xgb = train_model(models["xgboost"], X_train, y_train, "xgboost")
+    calibrated = calibrate_model(xgb, X_train, y_train, cfg)
+    probs = calibrated.predict_proba(X_test)[:, 1]
+    assert probs.shape == (len(X_test),)
+    assert (probs >= 0).all() and (probs <= 1).all()
+
+
+def test_get_tier_summary_has_all_tiers():
+    cfg = load_config()
+    # Construct a DataFrame that covers all 4 tiers
+    probs = np.array([0.10, 0.30, 0.60, 0.85, 0.20, 0.45, 0.70, 0.90])
+    tiers = assign_risk_tiers(probs, cfg)
+    df = predict_batch.__wrapped__ if hasattr(predict_batch, "__wrapped__") else None
+    # Build manually
+    import pandas as pd
+    pred_df = pd.DataFrame({
+        "churn_probability": probs,
+        "churn_prediction": (probs >= 0.5).astype(int),
+        "risk_tier": tiers,
+    })
+    summary = get_tier_summary(pred_df)
+    assert set(summary["risk_tier"]).issubset({"Low", "Medium", "High", "Critical"})
+    assert summary["count"].sum() == len(probs)
