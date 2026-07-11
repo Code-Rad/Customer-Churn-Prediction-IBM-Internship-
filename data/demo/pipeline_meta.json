@@ -1,0 +1,20 @@
+{
+  "best_model": "catboost_tuned",
+  "best_model_calibrated": "catboost_tuned_calibrated",
+  "oof_threshold": 0.10849246231155779,
+  "threshold": 0.10849246231155779,
+  "threshold_method": "oof_cost_optimal",
+  "best_auc": 0.8442,
+  "churn_col": "Churn",
+  "id_col": "customerID",
+  "n_features": 34,
+  "n_train": 4773,
+  "n_test": 1405,
+  "churn_rate": 0.2653698707936959,
+  "quick_mode": false,
+  "session_dir": "C:\\IBM Internship\\data\\demo",
+  "data_quality_warnings": [
+    "DUPLICATE ROWS: 42 rows (0.6% of dataset) are exact duplicates. Deduplication will remove 22 redundant rows.",
+    "LABEL NOISE DETECTED: 18 groups of identical feature rows have conflicting target labels. This is direct evidence of label noise in the dataset."
+  ]
+}

@@ -50,37 +50,54 @@ Built entirely in Python with no GPU dependency.
 
 ### Prerequisites
 
-- Python 3.10+
-- ~4 GB disk (for model artifacts)
+- Python 3.10 or higher
 - No GPU required
 
-### Install
+### 1. Clone the repository
+
+```bash
+git clone https://github.com/Code-Rad/Customer-Churn-Prediction-IBM-Internship-.git
+cd Customer-Churn-Prediction-IBM-Internship-
+```
+
+### 2. Install dependencies
 
 ```bash
 pip install -r requirements.txt
 ```
 
-### Launch the dashboard
+### 3. Launch the dashboard
 
 ```bash
 streamlit run dashboard/app.py
 ```
 
-The dashboard opens at `http://localhost:8501`. Click **Try Demo** in the Analyse tab to see instant results on the IBM Telco dataset.
+The dashboard opens at `http://localhost:8501`.
 
-### Run the pipeline directly
+The repository includes pre-computed IBM Telco demo results (`data/demo/`), so the dashboard is **immediately usable** — click **Try Demo** in the Analyse tab to see the full system output without waiting for training.
+
+> **Note on two model files:** `random_forest_best.joblib` (46 MB) and `stacked_ensemble_best.joblib` (52 MB) are excluded from the repository due to GitHub's file-size limits. All other models and all dashboard data are included. To regenerate these two files locally, run the pipeline once (Step 4 below).
+
+### 4. (Optional) Regenerate all model artifacts
+
+To produce a full local build including the large model files (~5 minutes):
+
+```bash
+python -c "from src.pipeline import run_pipeline; run_pipeline(quick_mode=True, save_as_demo=True)"
+```
+
+For the highest-accuracy deep-mode build (~12–25 minutes):
+
+```bash
+python -c "from src.pipeline import run_pipeline; run_pipeline(quick_mode=False, save_as_demo=True)"
+```
+
+### 5. (Optional) Run the pipeline on any CSV
 
 ```python
 from src.pipeline import run_pipeline
 
-# Quick mode  — ~3–5 min, trains all 6 models + ensemble
-result = run_pipeline(data_path="data/raw/WA_Fn-UseC_-Telco-Customer-Churn.csv",
-                      quick_mode=True)
-
-# Deep mode — ~12–25 min, adds full Optuna tuning
-result = run_pipeline(data_path="data/raw/WA_Fn-UseC_-Telco-Customer-Churn.csv",
-                      quick_mode=False, save_as_demo=True)
-
+result = run_pipeline(data_path="your_data.csv", quick_mode=True)
 print(result["best_model"], result["best_auc"])
 ```
 

@@ -15,10 +15,15 @@ venv/
 env/
 .env/
 
-# Data — never commit raw or processed data
-data/raw/
-data/processed/
-data/models/
+# Data
+data/processed/          # old intermediate sessions
+data/models/              # old intermediate sessions
+data/sessions/            # user-specific run artifacts
+data/registry/            # local model registry
+
+# Large model files that exceed GitHub's recommended size
+data/demo/models/random_forest_best.joblib
+data/demo/models/stacked_ensemble_best.joblib
 
 # Logs
 logs/

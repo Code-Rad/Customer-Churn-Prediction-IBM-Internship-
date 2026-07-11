@@ -1,0 +1,65 @@
+{
+  "expected_value": -0.13813389580436308,
+  "top_features": [
+    {
+      "feature": "MonthlyCharges__spend_per_tenure",
+      "mean_abs_shap": 0.4010886359671899
+    },
+    {
+      "feature": "Contract_Two year",
+      "mean_abs_shap": 0.32839437162593194
+    },
+    {
+      "feature": "Contract_Month-to-month",
+      "mean_abs_shap": 0.315978252598629
+    },
+    {
+      "feature": "MonthlyCharges",
+      "mean_abs_shap": 0.2140983660162822
+    },
+    {
+      "feature": "InternetService_Fiber optic",
+      "mean_abs_shap": 0.2135273132915219
+    },
+    {
+      "feature": "PaymentMethod_Electronic check",
+      "mean_abs_shap": 0.17054170353835457
+    },
+    {
+      "feature": "tenure",
+      "mean_abs_shap": 0.1656718913780589
+    },
+    {
+      "feature": "OnlineSecurity_No",
+      "mean_abs_shap": 0.1379663861994302
+    },
+    {
+      "feature": "TechSupport_No",
+      "mean_abs_shap": 0.12429491255968385
+    },
+    {
+      "feature": "PaperlessBilling",
+      "mean_abs_shap": 0.11220880866944095
+    },
+    {
+      "feature": "TotalCharges",
+      "mean_abs_shap": 0.10607367105730414
+    },
+    {
+      "feature": "MultipleLines_No",
+      "mean_abs_shap": 0.07440763861321888
+    },
+    {
+      "feature": "Contract_One year",
+      "mean_abs_shap": 0.06590371541732641
+    },
+    {
+      "feature": "PaymentMethod_Mailed check",
+      "mean_abs_shap": 0.06342698430453855
+    },
+    {
+      "feature": "SeniorCitizen",
+      "mean_abs_shap": 0.05405079739417336
+    }
+  ]
+}

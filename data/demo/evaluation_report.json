@@ -1,0 +1,482 @@
+{
+  "logistic_regression": {
+    "model_name": "logistic_regression",
+    "threshold_f1_optimal": 0.5899,
+    "threshold_cost_optimal": 0.1134,
+    "roc_auc": 0.8076,
+    "pr_auc": 0.5937,
+    "f1_score": 0.5945,
+    "precision": 0.5202,
+    "recall": 0.6935,
+    "mcc": 0.4276,
+    "ks_statistic": 46.83,
+    "brier_score": 0.1888,
+    "revenue_at_risk": 78585.0,
+    "retention_roi": {
+      "true_positives": 369,
+      "false_positives": 840,
+      "revenue_saved": 96447.0,
+      "campaign_cost": 39292.5,
+      "net_roi": 57154.5,
+      "roi_pct": 145.4590570719603,
+      "by_tier": {
+        "Low": {
+          "true_positives": 11,
+          "false_positives": 176,
+          "revenue_saved": 4719.000000000001,
+          "success_rate": 0.55
+        },
+        "Medium": {
+          "true_positives": 61,
+          "false_positives": 312,
+          "revenue_saved": 21411.0,
+          "success_rate": 0.45
+        },
+        "High": {
+          "true_positives": 159,
+          "false_positives": 288,
+          "revenue_saved": 43407.0,
+          "success_rate": 0.35
+        },
+        "Critical": {
+          "true_positives": 138,
+          "false_positives": 64,
+          "revenue_saved": 26910.0,
+          "success_rate": 0.25
+        }
+      }
+    }
+  },
+  "random_forest": {
+    "model_name": "random_forest",
+    "threshold_f1_optimal": 0.3733,
+    "threshold_cost_optimal": 0.0592,
+    "roc_auc": 0.8203,
+    "pr_auc": 0.6073,
+    "f1_score": 0.6131,
+    "precision": 0.5098,
+    "recall": 0.7688,
+    "mcc": 0.4528,
+    "ks_statistic": 50.26,
+    "brier_score": 0.154,
+    "revenue_at_risk": 64740.0,
+    "retention_roi": {
+      "true_positives": 354,
+      "false_positives": 642,
+      "revenue_saved": 100464.0,
+      "campaign_cost": 32370.0,
+      "net_roi": 68094.0,
+      "roi_pct": 210.36144578313252,
+      "by_tier": {
+        "Low": {
+          "true_positives": 29,
+          "false_positives": 220,
+          "revenue_saved": 12441.0,
+          "success_rate": 0.55
+        },
+        "Medium": {
+          "true_positives": 102,
+          "false_positives": 242,
+          "revenue_saved": 35802.0,
+          "success_rate": 0.45
+        },
+        "High": {
+          "true_positives": 112,
+          "false_positives": 124,
+          "revenue_saved": 30575.999999999996,
+          "success_rate": 0.35
+        },
+        "Critical": {
+          "true_positives": 111,
+          "false_positives": 56,
+          "revenue_saved": 21645.0,
+          "success_rate": 0.25
+        }
+      }
+    }
+  },
+  "neural_network": {
+    "model_name": "neural_network",
+    "threshold_f1_optimal": 0.4155,
+    "threshold_cost_optimal": 0.0198,
+    "roc_auc": 0.8358,
+    "pr_auc": 0.6234,
+    "f1_score": 0.6217,
+    "precision": 0.5169,
+    "recall": 0.7796,
+    "mcc": 0.466,
+    "ks_statistic": 51.92,
+    "brier_score": 0.1621,
+    "revenue_at_risk": 53170.0,
+    "retention_roi": {
+      "true_positives": 342,
+      "false_positives": 476,
+      "revenue_saved": 85800.0,
+      "campaign_cost": 26585.0,
+      "net_roi": 59215.0,
+      "roi_pct": 222.73838630806847,
+      "by_tier": {
+        "Low": {
+          "true_positives": 24,
+          "false_positives": 118,
+          "revenue_saved": 10296.0,
+          "success_rate": 0.55
+        },
+        "Medium": {
+          "true_positives": 53,
+          "false_positives": 122,
+          "revenue_saved": 18603.0,
+          "success_rate": 0.45
+        },
+        "High": {
+          "true_positives": 67,
+          "false_positives": 131,
+          "revenue_saved": 18291.0,
+          "success_rate": 0.35
+        },
+        "Critical": {
+          "true_positives": 198,
+          "false_positives": 105,
+          "revenue_saved": 38610.0,
+          "success_rate": 0.25
+        }
+      }
+    }
+  },
+  "lightgbm": {
+    "model_name": "lightgbm",
+    "threshold_f1_optimal": 0.4655,
+    "threshold_cost_optimal": 0.0986,
+    "roc_auc": 0.8375,
+    "pr_auc": 0.6497,
+    "f1_score": 0.6187,
+    "precision": 0.5201,
+    "recall": 0.7634,
+    "mcc": 0.4615,
+    "ks_statistic": 51.34,
+    "brier_score": 0.1539,
+    "revenue_at_risk": 71370.0,
+    "retention_roi": {
+      "true_positives": 367,
+      "false_positives": 731,
+      "revenue_saved": 102765.0,
+      "campaign_cost": 35685.0,
+      "net_roi": 67080.0,
+      "roi_pct": 187.97814207650273,
+      "by_tier": {
+        "Low": {
+          "true_positives": 15,
+          "false_positives": 210,
+          "revenue_saved": 6435.0,
+          "success_rate": 0.55
+        },
+        "Medium": {
+          "true_positives": 90,
+          "false_positives": 301,
+          "revenue_saved": 31590.0,
+          "success_rate": 0.45
+        },
+        "High": {
+          "true_positives": 175,
+          "false_positives": 200,
+          "revenue_saved": 47774.99999999999,
+          "success_rate": 0.35
+        },
+        "Critical": {
+          "true_positives": 87,
+          "false_positives": 20,
+          "revenue_saved": 16965.0,
+          "success_rate": 0.25
+        }
+      }
+    }
+  },
+  "xgboost": {
+    "model_name": "xgboost",
+    "threshold_f1_optimal": 0.5345,
+    "threshold_cost_optimal": 0.0395,
+    "roc_auc": 0.8176,
+    "pr_auc": 0.6281,
+    "f1_score": 0.6034,
+    "precision": 0.5457,
+    "recall": 0.6747,
+    "mcc": 0.4442,
+    "ks_statistic": 47.31,
+    "brier_score": 0.1661,
+    "revenue_at_risk": 61945.0,
+    "retention_roi": {
+      "true_positives": 355,
+      "false_positives": 598,
+      "revenue_saved": 95589.0,
+      "campaign_cost": 30972.5,
+      "net_roi": 64616.5,
+      "roi_pct": 208.62539349422877,
+      "by_tier": {
+        "Low": {
+          "true_positives": 38,
+          "false_positives": 160,
+          "revenue_saved": 16302.000000000002,
+          "success_rate": 0.55
+        },
+        "Medium": {
+          "true_positives": 63,
+          "false_positives": 199,
+          "revenue_saved": 22113.0,
+          "success_rate": 0.45
+        },
+        "High": {
+          "true_positives": 98,
+          "false_positives": 153,
+          "revenue_saved": 26753.999999999996,
+          "success_rate": 0.35
+        },
+        "Critical": {
+          "true_positives": 156,
+          "false_positives": 86,
+          "revenue_saved": 30420.0,
+          "success_rate": 0.25
+        }
+      }
+    }
+  },
+  "catboost": {
+    "model_name": "catboost",
+    "threshold_f1_optimal": 0.5498,
+    "threshold_cost_optimal": 0.0789,
+    "roc_auc": 0.8387,
+    "pr_auc": 0.6551,
+    "f1_score": 0.6192,
+    "precision": 0.5701,
+    "recall": 0.6774,
+    "mcc": 0.4689,
+    "ks_statistic": 51.84,
+    "brier_score": 0.1548,
+    "revenue_at_risk": 62465.0,
+    "retention_roi": {
+      "true_positives": 363,
+      "false_positives": 598,
+      "revenue_saved": 96681.0,
+      "campaign_cost": 31232.5,
+      "net_roi": 65448.5,
+      "roi_pct": 209.55254942767948,
+      "by_tier": {
+        "Low": {
+          "true_positives": 31,
+          "false_positives": 186,
+          "revenue_saved": 13299.0,
+          "success_rate": 0.55
+        },
+        "Medium": {
+          "true_positives": 75,
+          "false_positives": 197,
+          "revenue_saved": 26325.0,
+          "success_rate": 0.45
+        },
+        "High": {
+          "true_positives": 89,
+          "false_positives": 136,
+          "revenue_saved": 24297.0,
+          "success_rate": 0.35
+        },
+        "Critical": {
+          "true_positives": 168,
+          "false_positives": 79,
+          "revenue_saved": 32760.0,
+          "success_rate": 0.25
+        }
+      }
+    }
+  },
+  "xgboost_tuned": {
+    "model_name": "xgboost_tuned",
+    "threshold_f1_optimal": 0.5602,
+    "threshold_cost_optimal": 0.1233,
+    "roc_auc": 0.8425,
+    "pr_auc": 0.6645,
+    "f1_score": 0.6355,
+    "precision": 0.562,
+    "recall": 0.7312,
+    "mcc": 0.4883,
+    "ks_statistic": 52.6,
+    "brier_score": 0.163,
+    "revenue_at_risk": 71500.0,
+    "retention_roi": {
+      "true_positives": 368,
+      "false_positives": 732,
+      "revenue_saved": 94848.0,
+      "campaign_cost": 35750.0,
+      "net_roi": 59098.0,
+      "roi_pct": 165.3090909090909,
+      "by_tier": {
+        "Low": {
+          "true_positives": 15,
+          "false_positives": 199,
+          "revenue_saved": 6435.0,
+          "success_rate": 0.55
+        },
+        "Medium": {
+          "true_positives": 66,
+          "false_positives": 259,
+          "revenue_saved": 23166.0,
+          "success_rate": 0.45
+        },
+        "High": {
+          "true_positives": 119,
+          "false_positives": 194,
+          "revenue_saved": 32487.0,
+          "success_rate": 0.35
+        },
+        "Critical": {
+          "true_positives": 168,
+          "false_positives": 80,
+          "revenue_saved": 32760.0,
+          "success_rate": 0.25
+        }
+      }
+    }
+  },
+  "lightgbm_tuned": {
+    "model_name": "lightgbm_tuned",
+    "threshold_f1_optimal": 0.5016,
+    "threshold_cost_optimal": 0.1971,
+    "roc_auc": 0.8394,
+    "pr_auc": 0.6499,
+    "f1_score": 0.6335,
+    "precision": 0.5558,
+    "recall": 0.7366,
+    "mcc": 0.4849,
+    "ks_statistic": 52.59,
+    "brier_score": 0.1559,
+    "revenue_at_risk": 83135.0,
+    "retention_roi": {
+      "true_positives": 371,
+      "false_positives": 908,
+      "revenue_saved": 110019.0,
+      "campaign_cost": 41567.5,
+      "net_roi": 68451.5,
+      "roi_pct": 164.67552775605944,
+      "by_tier": {
+        "Low": {
+          "true_positives": 15,
+          "false_positives": 344,
+          "revenue_saved": 6435.0,
+          "success_rate": 0.55
+        },
+        "Medium": {
+          "true_positives": 82,
+          "false_positives": 342,
+          "revenue_saved": 28782.0,
+          "success_rate": 0.45
+        },
+        "High": {
+          "true_positives": 274,
+          "false_positives": 222,
+          "revenue_saved": 74802.0,
+          "success_rate": 0.35
+        },
+        "Critical": {
+          "true_positives": 0,
+          "false_positives": 0,
+          "revenue_saved": 0.0,
+          "success_rate": 0.25
+        }
+      }
+    }
+  },
+  "catboost_tuned": {
+    "model_name": "catboost_tuned",
+    "threshold_f1_optimal": 0.5266,
+    "threshold_cost_optimal": 0.1233,
+    "roc_auc": 0.8442,
+    "pr_auc": 0.6608,
+    "f1_score": 0.6334,
+    "precision": 0.5386,
+    "recall": 0.7688,
+    "mcc": 0.4838,
+    "ks_statistic": 53.16,
+    "brier_score": 0.1625,
+    "revenue_at_risk": 70135.0,
+    "retention_roi": {
+      "true_positives": 369,
+      "false_positives": 710,
+      "revenue_saved": 94497.0,
+      "campaign_cost": 35067.5,
+      "net_roi": 59429.5,
+      "roi_pct": 169.4717330861909,
+      "by_tier": {
+        "Low": {
+          "true_positives": 20,
+          "false_positives": 191,
+          "revenue_saved": 8580.0,
+          "success_rate": 0.55
+        },
+        "Medium": {
+          "true_positives": 57,
+          "false_positives": 244,
+          "revenue_saved": 20007.0,
+          "success_rate": 0.45
+        },
+        "High": {
+          "true_positives": 115,
+          "false_positives": 191,
+          "revenue_saved": 31395.0,
+          "success_rate": 0.35
+        },
+        "Critical": {
+          "true_positives": 177,
+          "false_positives": 84,
+          "revenue_saved": 34515.0,
+          "success_rate": 0.25
+        }
+      }
+    }
+  },
+  "stacked_ensemble": {
+    "model_name": "stacked_ensemble",
+    "threshold_f1_optimal": 0.2295,
+    "threshold_cost_optimal": 0.0494,
+    "roc_auc": 0.8439,
+    "pr_auc": 0.6623,
+    "f1_score": 0.6286,
+    "precision": 0.5242,
+    "recall": 0.7849,
+    "mcc": 0.4766,
+    "ks_statistic": 52.89,
+    "brier_score": 0.1372,
+    "revenue_at_risk": 52455.0,
+    "retention_roi": {
+      "true_positives": 342,
+      "false_positives": 465,
+      "revenue_saved": 106860.0,
+      "campaign_cost": 26227.5,
+      "net_roi": 80632.5,
+      "roi_pct": 307.4349442379182,
+      "by_tier": {
+        "Low": {
+          "true_positives": 60,
+          "false_positives": 217,
+          "revenue_saved": 25740.0,
+          "success_rate": 0.55
+        },
+        "Medium": {
+          "true_positives": 86,
+          "false_positives": 149,
+          "revenue_saved": 30186.000000000004,
+          "success_rate": 0.45
+        },
+        "High": {
+          "true_positives": 163,
+          "false_positives": 95,
+          "revenue_saved": 44499.0,
+          "success_rate": 0.35
+        },
+        "Critical": {
+          "true_positives": 33,
+          "false_positives": 4,
+          "revenue_saved": 6435.0,
+          "success_rate": 0.25
+        }
+      }
+    }
+  }
+}
