@@ -4,22 +4,127 @@ dataset:
   customer_id_column: "customerID"
   sector: "telecom"
 
+feature_engineering:
+  enabled: true
+
+  spend_col_hints:
+    - "charge"
+    - "spend"
+    - "revenue"
+    - "amount"
+    - "value"
+    - "price"
+    - "fee"
+    - "cost"
+    - "mrr"
+    - "arr"
+    - "ltv"
+
+  tenure_col_hints:
+    - "tenure"
+    - "age"
+    - "months"
+    - "days"
+    - "duration"
+    - "length"
+    - "since"
+    - "lifetime"
+    - "seniority"
+
+  activity_col_hints:
+    - "login"
+    - "session"
+    - "visit"
+    - "usage"
+    - "activity"
+    - "engagement"
+    - "active"
+    - "logins"
+    - "clicks"
+    - "opens"
+    - "pageview"
+
+  support_col_hints:
+    - "ticket"
+    - "support"
+    - "complaint"
+    - "issue"
+    - "call"
+    - "contact"
+    - "request"
+    - "incident"
+    - "case"
+    - "help"
+
+  tenure_min_value: 0.1
+  spend_min_value: 0.0
+
+  spend_per_tenure_suffix: "__spend_per_tenure"
+  activity_per_tenure_suffix: "__activity_per_tenure"
+  support_rate_suffix: "__support_rate"
+  missing_flag_threshold: 0.05
+
+feature_selection:
+  variance_threshold: 0.001
+  correlation_threshold: 0.90   # tightened from 0.97 — better SHAP interpretability
+  correlation_sample_size: 5000 # rows sampled for correlation matrix on large datasets
+
+intelligence:
+  churn_column_hints:
+    - "churn"
+    - "churned"
+    - "attrition"
+    - "left"
+    - "cancel"
+    - "cancelled"
+    - "dropout"
+    - "exit"
+    - "lapsed"
+    - "defect"
+  id_column_hints:
+    - "id"
+    - "customerid"
+    - "userid"
+    - "customer_id"
+    - "user_id"
+    - "account_id"
+    - "client_id"
+    - "memberId"
+  max_onehot_cardinality: 15
+  id_unique_threshold: 0.95
+  high_missing_threshold: 0.60
+  id_range_magnitude_threshold: 1000.0  # int col with min>1 and max/min>threshold → numeric (not id)
+  churn_rate_min: 0.05
+  churn_rate_max: 0.60
+
 preprocessing:
   test_size: 0.20
   random_state: 42
-  handle_missing: "domain_impute"
+  calibration_size: 0.15         # fraction of X_train held out for calibration (cv=prefit)
+  reference_date: "2000-01-01"   # fixed reference for days_since — stationary across train/score
+  temporal_split_enabled: false  # when true + datetime col exists, use chronological split
 
-features:
-  drop_columns: ["customerID"]
-  engineer_features: true
-  categorical_encoding: "onehot"
+target_encoder:
+  smoothing: 10.0          # regularization toward global mean (was 1.0 — too aggressive for rare categories)
+  min_samples_leaf: 20     # minimum samples before encoding diverges from global mean
+
+explainability:
+  shap_sample_size: 5000  # max test-set rows passed to SHAP; stratified sample taken above this
 
 models:
   primary: "xgboost"
   train_all: true
   cv_folds: 5
-  optuna_trials: 150
+  optuna_trials: 200
+  quick_mode_trials: 0
   metric: "roc_auc"
+  meta_learner_quick: "xgboost"
+  meta_learner_deep: "logistic_regression"
+  pruning_enabled: true          # Optuna MedianPruner for faster tuning
+  pruning_warmup_steps: 2        # folds to complete before pruning allowed
+  stability_check_seeds: [123, 456, 789]  # extra seeds for optional AUC stability check
+  threshold_method: "cost_optimal"   # "cost_optimal" (default, handles all churn rates correctly)
+                                      # or "f1_optimal" (legacy, breaks at low churn rates <10%)
 
 thresholds:
   low_risk: 0.25
@@ -29,17 +134,53 @@ thresholds:
 neural_network:
   hidden_layer_sizes: [64, 32]
   alpha: 0.001
-  max_iter: 100
+  max_iter: 300
   n_iter_no_change: 10
   learning_rate_init: 0.001
+
+catboost:
+  iterations: 500
+  depth: 6
+  learning_rate: 0.05
+  optuna_trials: 100
+
+lightgbm:
+  n_estimators: 500
+  optuna_trials: 150
 
 business:
   avg_customer_monthly_value: 65.0
   currency: "USD"
-  retention_success_rate: 0.35
+  retention_success_rate: 0.35  # flat fallback rate when no tier info available
+  clv_months: 12                # months of CLV lost per missed churner
+  campaign_cost_fraction: 0.5   # fraction of monthly value per outreach
+  retention_success_rate_by_tier:
+    Critical: 0.25  # critical-risk customers are harder to retain
+    High: 0.35
+    Medium: 0.45
+    Low: 0.55  # low-risk customers easiest to retain once contacted
+
+registry:
+  enabled: true
+  path: "data/registry"                # directory holding model_registry.json
+  filename: "model_registry.json"
+  auto_register: true                  # every run_pipeline() call registers itself
+  promotion_auc_margin: 0.0            # min AUC improvement required to recommend promotion
+                                        # (0.0 = any improvement recommends promotion;
+                                        # set higher e.g. 0.01 to require a meaningful margin)
+
+data_quality:
+  deduplicate: true                     # drop exact duplicate rows before train/test split
+  dedup_warn_threshold: 0.05            # warn if >5% of rows were exact duplicates
+  leakage_auc_threshold: 0.97           # AUC >= this triggers suspicious-model warning
+  leakage_correlation_threshold: 0.80   # abs(feature-target corr) >= this flags leakage
+  missingness_asymmetry_threshold: 0.40 # missing rate diff between churners / non-churners
 
 paths:
   raw_data: "data/raw"
   processed_data: "data/processed"
   models: "data/models"
+  sessions: "data/sessions"
+  demo: "data/demo"
   logs: "logs"
+  registry: "data/registry"            # mirrors registry.path for consistency with other path keys

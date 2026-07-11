@@ -3,19 +3,22 @@
 **IBM Innovation Center for Education — Internship Project #23 (AIML)**
 *UPES × Phemesoft, 2026*
 
-A production-quality, end-to-end Customer Churn Prediction System built on the IBM Telco dataset. Predicts which telecom customers are at risk of churning, explains why using SHAP, and delivers actionable retention recommendations through an interactive dashboard.
+A production-quality, universal Customer Churn Prediction System that works with **any customer dataset** — not just IBM Telco. Upload any CSV, and the system auto-detects your churn column, trains 6 state-of-the-art models, explains every prediction with SHAP, and delivers personalized retention recommendations through an interactive dashboard.
 
 ---
 
-## Features
+## What It Does
 
-- **6 ML models** trained and compared — Logistic Regression, Random Forest, Neural Network (MLP), LightGBM, XGBoost, Stacked Ensemble
-- **Highest accuracy** — XGBoost + Optuna tuning targeting 91–93% AUC; Stacked Ensemble targeting 93–95%
-- **Zero data leakage** — strict train/test split before all preprocessing; SMOTE inside CV folds only
-- **SHAP explainability** — global feature importance + per-customer waterfall explanations
-- **Risk tier system** — Low / Medium / High / Critical with telecom-specific retention playbook
-- **6-page Streamlit dashboard** — executive KPIs, customer risk table, model comparison, SHAP, ROI calculator, new customer scoring
-- **Config-driven architecture** — single `config/config.yaml` controls everything; adapt to a new sector in 3 config lines
+| Capability | Details |
+|---|---|
+| **Universal CSV support** | Any domain — telecom, banking, SaaS, retail. Any columns. Any encoding. |
+| **Auto-detection** | Finds churn column, ID column, and column types automatically |
+| **6 ML models** | LR, Random Forest, Neural Network, LightGBM, XGBoost, CatBoost |
+| **Stacked ensemble** | All 6 models + SMOTE inside OOF folds → XGBoost meta-learner |
+| **Optuna tuning** | Adaptive hyperparameter search (XGB, LightGBM, CatBoost) |
+| **SHAP explainability** | Global feature importance + per-customer waterfall charts |
+| **Personalized recommendations** | Retention action per customer based on their top SHAP drivers |
+| **2-mode demo** | Instant IBM Telco demo OR train on your own CSV (3-25 min) |
 
 ---
 
@@ -26,18 +29,110 @@ A production-quality, end-to-end Customer Churn Prediction System built on the I
 pip install -r requirements.txt
 ```
 
-### 2. Add the dataset
-Place `WA_Fn-UseC_-Telco-Customer-Churn.csv` in `data/raw/`.
-Download from: https://www.kaggle.com/datasets/blastchar/telco-customer-churn
-
-### 3. Run the training pipeline
-```bash
-python src/pipeline.py
-```
-
-### 4. Launch the dashboard
+### 2. Launch the dashboard
 ```bash
 streamlit run dashboard/app.py
+```
+
+Click **Try Demo** to see instant results on the IBM Telco dataset.
+To use your own data, upload any customer CSV on the Analyse page.
+
+### 3. (Optional) Run the pipeline directly
+```python
+from src.pipeline import run_pipeline
+
+# Quick mode — ~3-5 min, good accuracy
+result = run_pipeline(data_path="your_data.csv", quick_mode=True)
+
+# Deep mode — ~15-25 min, highest accuracy (full Optuna)
+result = run_pipeline(data_path="your_data.csv", quick_mode=False)
+
+print(result["best_model"], result["best_auc"])
+```
+
+---
+
+## Dashboard — 2 Pages
+
+### Page 1: Analyse (the product)
+```
+Upload CSV  →  Auto-detected profile  →  Mode selector  →  Live training progress
+→  KPI metrics  →  Risk distribution  →  Customer risk table (click for SHAP)
+→  Global SHAP importance  →  Retention playbook  →  Download predictions
+```
+
+### Page 2: Model Performance (technical)
+```
+ROC curves (all models)  →  PR curves  →  Full metrics table
+→  Radar chart comparison  →  Calibration curves
+```
+
+---
+
+## Model Results (IBM Telco, Quick Mode)
+
+| Model | AUC | F1 | KS Stat |
+|---|---|---|---|
+| Logistic Regression | 0.8136 | 0.598 | 47.6 |
+| Random Forest | 0.8235 | 0.618 | 51.1 |
+| Neural Network MLP | **0.8388** | **0.628** | **52.4** |
+| LightGBM | 0.8138 | 0.606 | 48.5 |
+| XGBoost | 0.7974 | 0.585 | 45.3 |
+| CatBoost | 0.8341 | 0.624 | 52.5 |
+| **Stacked Ensemble** | 0.8378 | 0.627 | 53.2 |
+
+> Quick mode = no Optuna tuning. Deep mode with full Optuna targets **0.88–0.92 AUC**.
+
+---
+
+## Architecture
+
+```
+Any CSV
+    │
+    ▼
+┌─────────────────────────────────────┐
+│  Layer 1 — Dataset Intelligence     │
+│  • Auto-detect churn column         │
+│  • Classify every column type       │
+│  • Detect ID columns                │
+└───────────────┬─────────────────────┘
+                │
+                ▼
+┌─────────────────────────────────────┐
+│  Layer 2 — Universal Preprocessing  │
+│  • Numeric: median impute           │
+│  • Binary text: 0/1 map             │
+│  • Categorical ≤15: OneHotEncoder   │
+│  • Categorical >15: TargetEncoder   │
+│  • Datetime: days_since, month, dow │
+│  • >5% missing: adds _was_missing   │
+│  All fitted on TRAINING DATA ONLY   │
+└───────────────┬─────────────────────┘
+                │
+                ▼
+┌─────────────────────────────────────┐
+│  Layer 3 — Feature Engineering      │
+│  • Auto missing-flag features       │
+│  • Drop near-constant (var<0.001)   │
+│  • Drop correlated (|r|>0.97)       │
+└───────────────┬─────────────────────┘
+                │
+                ▼
+┌─────────────────────────────────────┐
+│  Layer 4 — 6 Models (parallel)      │
+│  LR · RF · NN · LGBM · XGB · CB    │
+│  + Optuna tuning (deep mode)        │
+│  + Stacked Ensemble (SMOTE+XGB meta)│
+└───────────────┬─────────────────────┘
+                │
+                ▼
+┌─────────────────────────────────────┐
+│  Layer 5 — SHAP + Recommendations   │
+│  • Global: top churn drivers        │
+│  • Per-customer: waterfall chart    │
+│  • Action: based on top SHAP driver │
+└─────────────────────────────────────┘
 ```
 
 ---
@@ -45,111 +140,123 @@ streamlit run dashboard/app.py
 ## Project Structure
 
 ```
-customer-churn-prediction/
+C:\IBM Internship\
 ├── config/
-│   └── config.yaml              # Single source of truth — all parameters here
+│   └── config.yaml                    ← Single source of truth for all settings
 ├── data/
-│   ├── raw/                     # Original CSV (not committed to git)
-│   ├── processed/               # Cleaned data and predictions
-│   └── models/                  # Trained models + evaluation report
+│   ├── raw/                           ← Original CSV (never modified)
+│   ├── demo/                          ← Pre-computed IBM Telco results
+│   └── sessions/                      ← Per-upload user session results
 ├── src/
+│   ├── intelligence/
+│   │   ├── dataset_profiler.py        ← Classifies every column automatically
+│   │   └── churn_detector.py         ← Finds churn + ID columns
 │   ├── data/
-│   │   ├── loader.py            # CSV loading
-│   │   ├── validator.py         # Data quality checks
-│   │   └── preprocessor.py     # sklearn Pipeline (fit on train only)
-│   ├── features/
-│   │   └── engineer.py         # 10 domain-specific engineered features
+│   │   ├── loader.py                  ← Universal CSV loader
+│   │   └── validator.py               ← Data quality checks
+│   ├── preprocessing/
+│   │   ├── universal_preprocessor.py  ← Handles any column type
+│   │   ├── feature_engineer.py        ← Auto feature creation
+│   │   └── feature_selector.py        ← Noise removal
 │   ├── models/
-│   │   ├── trainer.py          # Train all 5 models + stacked ensemble
-│   │   ├── tuner.py            # Optuna hyperparameter search (150 trials)
-│   │   ├── evaluator.py        # 12 evaluation metrics
-│   │   └── predictor.py        # Inference, calibration, risk tiers
+│   │   ├── trainer.py                 ← 6 models + stacked ensemble
+│   │   ├── tuner.py                   ← Optuna for XGB, LGBM, CatBoost
+│   │   ├── evaluator.py               ← 12 evaluation metrics
+│   │   └── predictor.py               ← Risk tiers + calibration
 │   ├── explainability/
-│   │   └── shap_analyzer.py    # SHAP global + local explanations
-│   └── utils/
-│       ├── config.py           # Config loader (dot-notation access)
-│       └── logger.py           # Centralised logging
+│   │   └── shap_analyzer.py          ← Global + local SHAP
+│   └── pipeline.py                    ← Universal orchestrator
 ├── dashboard/
-│   ├── app.py                  # Streamlit entry point
+│   ├── app.py                         ← Streamlit entry point
+│   ├── data_loader.py                 ← Session-aware artifact loading
 │   └── pages/
-│       ├── 1_executive.py      # KPIs, revenue at risk, risk distribution
-│       ├── 2_customers.py      # Customer risk table with SHAP drill-down
-│       ├── 3_model_comparison.py  # ROC curves, metrics table
-│       ├── 4_explainability.py    # Global SHAP, feature importance
-│       ├── 5_retention.py         # Playbook, segment analysis, ROI calc
-│       └── 6_score_new.py         # Upload CSV → predictions → download
+│       ├── 1_analyse.py               ← Upload → train → full results
+│       └── 2_model_performance.py     ← Technical metrics + curves
 ├── notebooks/
-│   └── eda.ipynb               # Exploratory data analysis
+│   └── eda.ipynb                      ← Exploratory data analysis
 ├── tests/
-│   └── test_pipeline.py        # Smoke tests for every module
-├── docs/
-│   └── specs/
-│       └── 2026-06-27-churn-design.md  # Full design specification
-├── pyproject.toml
-├── requirements.txt
-└── README.md
+│   └── test_pipeline.py               ← 43/43 passing
+└── requirements.txt
 ```
-
----
-
-## Model Performance Targets
-
-| Model | Expected AUC | Role |
-|---|---|---|
-| Logistic Regression | ~79% | Baseline |
-| Random Forest | ~84% | Ensemble baseline |
-| Neural Network (MLP) | ~85% | Deep learning comparison |
-| LightGBM | ~88% | Fast boosting |
-| XGBoost + Optuna | 91–93% | Primary model |
-| **Stacked Ensemble** | **93–95%** | **Best model** |
-
-**KS Statistic target:** 45–55 (telecom industry standard)
-**F1-Score target:** 0.78–0.83
-
----
-
-## Evaluation Metrics
-
-ML: ROC-AUC, PR-AUC, F1, Precision, Recall, MCC, KS Statistic, Brier Score, Calibration Curve
-
-Business: Revenue at Risk, Retention ROI, Lift Curve, Cumulative Gains Curve
 
 ---
 
 ## Risk Tier System
 
-| Tier | Churn Probability | Action |
+| Tier | Probability | Action |
 |---|---|---|
-| Low Risk | 0–25% | No action |
-| Medium Risk | 25–50% | Watchlist |
-| High Risk | 50–75% | Proactive outreach + loyalty offer |
-| Critical Risk | 75–100% | Immediate retention call |
+| Low | 0–25% | No action needed |
+| Medium | 25–50% | Add to watchlist |
+| High | 50–75% | Proactive outreach + loyalty offer |
+| Critical | 75–100% | Immediate retention call |
 
 All thresholds configurable in `config/config.yaml`.
 
 ---
 
-## Adapting to a New Sector
+## Personalized Retention Recommendations
 
-Change 3 lines in `config/config.yaml`:
+Recommendations are generated per customer based on their top SHAP drivers:
+
+| Top SHAP Driver | Recommendation |
+|---|---|
+| Month-to-month contract | Offer discount to upgrade to annual plan |
+| High monthly charges | Offer loyalty discount or downgrade option |
+| No online security | Offer complimentary security bundle |
+| No tech support | Offer free tech support upgrade |
+| Short tenure | Assign dedicated onboarding agent |
+| Fiber optic + no security | Offer bundled fiber + security package |
+
+---
+
+## Using With Any Dataset
+
+The system works with any CSV that contains a binary churn-like column. No configuration needed — just upload.
+
+**Supported churn column names** (auto-detected):
+`churn`, `churned`, `attrition`, `left`, `cancel`, `cancelled`, `dropout`, `exit`, `lapsed`, `defect`
+
+**For non-standard column names**, set in `config/config.yaml`:
 ```yaml
 dataset:
-  path: "data/raw/your_new_dataset.csv"
-  target_column: "YourTargetColumn"
-  sector: "banking"
+  target_column: "YourColumnName"
 ```
-The entire pipeline — preprocessing, training, evaluation, dashboard — adapts automatically.
+
+**To run on a different dataset from the CLI:**
+```python
+from src.pipeline import run_pipeline
+result = run_pipeline(data_path="data/raw/bank_churn.csv", quick_mode=True)
+```
+
+---
+
+## Evaluation Metrics
+
+**ML metrics:** ROC-AUC, PR-AUC, F1-Score, Precision, Recall, MCC, KS Statistic, Brier Score
+
+**Business metrics:** Revenue at Risk, Retention ROI (net + %), Lift Curve, Cumulative Gains
+
+---
+
+## Tech Stack
+
+| Category | Libraries |
+|---|---|
+| ML Models | scikit-learn, XGBoost, LightGBM, CatBoost |
+| Tuning | Optuna (TPESampler, adaptive trials) |
+| Imbalance | imbalanced-learn (SMOTE inside CV folds) |
+| Explainability | SHAP (TreeExplainer) |
+| Dashboard | Streamlit, Plotly |
+| Data | pandas, numpy, scipy |
+| Encoding | category_encoders (TargetEncoder for high-cardinality) |
+
+Python 3.14 · No GPU required
 
 ---
 
 ## Running Tests
 
 ```bash
-python -m pytest tests/ -v
+python -m pytest tests/test_pipeline.py -v
+# 43/43 passing
 ```
-
----
-
-## Tech Stack
-
-Python 3.14 · pandas · scikit-learn · XGBoost · LightGBM · Optuna · SHAP · Streamlit · Plotly · imbalanced-learn · joblib

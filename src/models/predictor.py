@@ -7,11 +7,13 @@ Handles the complete prediction pipeline for new and test data:
     3. Risk tier assignment (Low / Medium / High / Critical)
 
 Architecture note — SHAP before calibration:
-    CalibratedClassifierCV wraps the base estimator and makes it opaque
-    to SHAP TreeExplainer. Therefore:
-        - SHAP analysis must be done on the RAW model (see shap_analyzer.py)
-        - Calibration is applied AFTER SHAP is computed
-        - This module uses the calibrated model for all probability outputs
+    CalibratedClassifierCV with cv="prefit" wraps the raw_model without
+    retraining. The raw model's weights are fully preserved.
+    SHAP analysis is done on raw_model before calibration wrapping.
+    Since calibration is a monotone transformation of raw scores,
+    SHAP directions and feature rankings remain consistent with
+    calibrated probabilities. The calibration holdout (15% of X_train)
+    is split in pipeline.py before any model training.
 
 Risk tiers are driven entirely by config/config.yaml thresholds:
     Low Risk     : prob < thresholds.low_risk   (default 0.25)
@@ -24,8 +26,6 @@ from __future__ import annotations
 
 import numpy as np
 import pandas as pd
-from sklearn.base import clone
-from sklearn.calibration import CalibratedClassifierCV
 
 from src.utils.config import _DotDict
 from src.utils.logger import get_logger
@@ -36,42 +36,75 @@ logger = get_logger(__name__)
 RISK_TIER_LABELS: list[str] = ["Low", "Medium", "High", "Critical"]
 
 
+class _PreFitCalibratedClassifier:
+    """
+    Calibrates a pre-fitted model on a holdout set without retraining.
+
+    Equivalent to CalibratedClassifierCV(cv='prefit', method='isotonic')
+    which was removed in sklearn 1.6. The raw model's fitted weights are
+    fully preserved. Isotonic regression maps raw scores to calibrated
+    probabilities using only the calibration holdout (X_cal, y_cal).
+
+    Attributes:
+        estimator: The raw (un-calibrated) model — same object, not a clone.
+        cv:        Always "prefit" — signals the calibration strategy used.
+    """
+
+    def __init__(self, estimator) -> None:
+        self.estimator = estimator  # raw model reference — NOT cloned
+        self._calibrator = None
+        self.cv = "prefit"
+
+    def fit(self, X_cal: np.ndarray, y_cal: np.ndarray) -> "_PreFitCalibratedClassifier":
+        from sklearn.isotonic import IsotonicRegression
+        raw_probs = self.estimator.predict_proba(X_cal)[:, 1]
+        self._calibrator = IsotonicRegression(out_of_bounds="clip")
+        self._calibrator.fit(raw_probs, y_cal)
+        return self
+
+    def predict_proba(self, X: np.ndarray) -> np.ndarray:
+        raw_probs = self.estimator.predict_proba(X)[:, 1]
+        cal_probs = np.clip(self._calibrator.predict(raw_probs), 0.0, 1.0)
+        return np.column_stack([1 - cal_probs, cal_probs])
+
+    def predict(self, X: np.ndarray) -> np.ndarray:
+        return (self.predict_proba(X)[:, 1] >= 0.5).astype(int)
+
+
 def calibrate_model(
     raw_model,
-    X_train: np.ndarray,
-    y_train: np.ndarray,
+    X_cal: np.ndarray,
+    y_cal: np.ndarray,
     cfg: _DotDict,
-) -> CalibratedClassifierCV:
+) -> _PreFitCalibratedClassifier:
     """
-    Wrap a trained model with isotonic probability calibration.
+    Calibrate an already-fitted model using a held-out calibration set.
 
-    Clones the base estimator (preserving all hyperparameters but discarding
-    fitted weights) and wraps it in CalibratedClassifierCV with cv=5. The
-    cross-validation refits the clone during calibration without touching the
-    original raw_model — SHAP can still be run safely on raw_model.
+    Uses cv="prefit" — the raw_model is NOT retrained. Its fitted weights
+    are preserved exactly. Isotonic regression maps its raw scores to
+    well-calibrated probabilities using X_cal/y_cal as the calibration
+    holdout.
 
-    Call this AFTER computing SHAP values on the raw model.
+    The calibration holdout (X_cal, y_cal) must be data the raw_model
+    has NEVER seen during training — it is split from X_train in pipeline.py
+    BEFORE model training begins.
 
     Args:
-        raw_model:  Fitted base estimator whose hyperparameters to inherit.
-                    The raw model itself is NOT modified.
-        X_train:    Training features for calibration cross-validation.
-        y_train:    Training labels for calibration cross-validation.
+        raw_model:  Already-fitted estimator. NOT modified. NOT cloned.
+        X_cal:      Calibration holdout features (never seen during training).
+        y_cal:      Calibration holdout labels.
         cfg:        Project configuration object.
 
     Returns:
-        CalibratedClassifierCV: Fitted calibrated model.
+        CalibratedClassifierCV: Fitted calibrated wrapper around raw_model.
     """
-    logger.info(f"Calibrating model: {type(raw_model).__name__}")
-    # Clone copies hyperparameters but resets fitted state — cv=5 refits it
-    fresh = clone(raw_model)
-    calibrated = CalibratedClassifierCV(
-        estimator=fresh,
-        method="isotonic",
-        cv=cfg.models.cv_folds,
+    logger.info(
+        f"Calibrating model (cv=prefit): {type(raw_model).__name__} "
+        f"on {len(y_cal)} calibration samples"
     )
-    calibrated.fit(X_train, y_train)
-    logger.info("Calibration complete")
+    calibrated = _PreFitCalibratedClassifier(estimator=raw_model)
+    calibrated.fit(X_cal, y_cal)
+    logger.info("Calibration complete (raw model weights preserved)")
     return calibrated
 
 

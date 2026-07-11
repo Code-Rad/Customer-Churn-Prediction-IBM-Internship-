@@ -48,3 +48,17 @@ desktop.ini
 .coverage
 htmlcov/
 .pytest_cache/
+
+# Development tooling — not part of the project deliverable
+CLAUDE.md
+.claude/
+.superpowers/
+.playwright-mcp/
+catboost_info/
+docs/superpowers/
+docs/system-audit*.md
+docs/superpowers/
+
+# Screenshots / mockup artefacts
+*.png
+page_*.png

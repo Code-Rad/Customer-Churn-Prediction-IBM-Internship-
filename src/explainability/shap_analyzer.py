@@ -26,8 +26,6 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 import shap
-from xgboost import XGBClassifier
-
 from src.utils.logger import get_logger
 
 logger = get_logger(__name__)
@@ -35,27 +33,26 @@ logger = get_logger(__name__)
 
 class ShapAnalyzer:
     """
-    Computes and stores SHAP values for a trained XGBoost model.
+    Computes and stores SHAP values for any tree-based model.
 
-    Must be initialised with the raw (un-calibrated) XGBClassifier.
-    Call fit() once on the test set; then use global_importance() and
-    local_explanation() as many times as needed.
+    Works with XGBoost, LightGBM, CatBoost, or RandomForest.
+    Must be initialised with the raw (un-calibrated) model.
 
     Attributes:
         feature_names (list[str]): Feature names in the same order as the
             preprocessed array columns.
         shap_values (np.ndarray): SHAP values for all samples passed to fit().
             Shape: (n_samples, n_features).
-        expected_value (float): SHAP base value (mean model output in log-odds
-            or probability space depending on TreeExplainer config).
+        expected_value (float): SHAP base value.
     """
 
-    def __init__(self, model: XGBClassifier, feature_names: list[str]) -> None:
+    def __init__(self, model, feature_names: list[str]) -> None:
         """
         Args:
-            model:         Fitted raw XGBClassifier (NOT CalibratedClassifierCV).
+            model:         Fitted raw tree model (XGBoost, LightGBM, CatBoost, RF).
+                           Must NOT be CalibratedClassifierCV.
             feature_names: Ordered list of feature names matching the transformed
-                           array columns (output of get_feature_names()).
+                           array columns.
         """
         self.model = model
         self.feature_names = feature_names

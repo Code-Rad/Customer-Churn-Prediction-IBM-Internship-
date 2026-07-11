@@ -43,6 +43,7 @@ from sklearn.metrics import (
 )
 from src.utils.config import _DotDict
 from src.utils.logger import get_logger
+from src.models.predictor import RISK_TIER_LABELS
 
 logger = get_logger(__name__)
 
@@ -96,8 +97,8 @@ def find_cost_optimal_threshold(
         float: Threshold in [0, 1] that minimises total business cost.
     """
     monthly_val = cfg.business.avg_customer_monthly_value
-    cost_fn = monthly_val * 12   # lose 12 months of revenue per missed churner
-    cost_fp = monthly_val * 0.5  # half a month's revenue wasted on false outreach
+    cost_fn = monthly_val * cfg.business.clv_months
+    cost_fp = monthly_val * cfg.business.campaign_cost_fraction
 
     thresholds = np.linspace(0.01, 0.99, 200)
     costs = []
@@ -198,47 +199,98 @@ def revenue_at_risk(
     return float(predicted_churners * monthly_val)
 
 
+def _assign_risk_tiers(y_prob: np.ndarray, cfg: _DotDict) -> np.ndarray:
+    """
+    Assign risk tier label per customer from predicted probability.
+
+    Thresholds come from cfg.thresholds (all config-driven, Rule 2 compliant).
+    Returns a string array with values in ["Low", "Medium", "High", "Critical"].
+    """
+    tiers = np.full(len(y_prob), "Low", dtype=object)
+    tiers[y_prob >= cfg.thresholds.low_risk]    = "Medium"
+    tiers[y_prob >= cfg.thresholds.medium_risk] = "High"
+    tiers[y_prob >= cfg.thresholds.high_risk]   = "Critical"
+    return tiers
+
+
 def retention_roi(
     y_pred: np.ndarray,
     y_true: np.ndarray,
     cfg: _DotDict,
+    risk_tiers: np.ndarray | None = None,
 ) -> dict:
     """
     Estimate the ROI of a retention campaign targeting all predicted churners.
 
+    When risk_tiers is provided and cfg.business.retention_success_rate_by_tier
+    exists, each True Positive's success rate is looked up per their tier
+    (Critical=0.25, High=0.35, Medium=0.45, Low=0.55 by default).
+    Falls back to cfg.business.retention_success_rate when not provided.
+
     Campaign model:
-        - Retention success rate: cfg.business.retention_success_rate (35%)
-        - Revenue saved per retained customer: avg_monthly_value × 12
-        - Campaign cost per customer: avg_monthly_value × 0.5
+        - Revenue saved per retained customer: avg_monthly_value × clv_months
+        - Campaign cost per customer: avg_monthly_value × campaign_cost_fraction
 
     Args:
-        y_pred: Binary predictions at chosen threshold.
-        y_true: Ground-truth labels.
-        cfg:    Project configuration.
+        y_pred:     Binary predictions at chosen threshold.
+        y_true:     Ground-truth labels.
+        cfg:        Project configuration.
+        risk_tiers: Optional tier label array aligned with y_pred (same length).
 
     Returns:
         dict with:
             true_positives   — actual churners we identified
             false_positives  — non-churners we targeted (wasted spend)
-            revenue_saved    — estimated monthly revenue saved
+            revenue_saved    — estimated CLV saved from retained customers
             campaign_cost    — total campaign spend
             net_roi          — revenue_saved − campaign_cost
             roi_pct          — net_roi / campaign_cost × 100
     """
     monthly_val = cfg.business.avg_customer_monthly_value
-    success_rate = cfg.business.retention_success_rate
-    clv = monthly_val * 12
-    campaign_cost_per = monthly_val * 0.5
+    clv = monthly_val * cfg.business.clv_months
+    campaign_cost_per = monthly_val * cfg.business.campaign_cost_fraction
 
-    tp = int(((y_pred == 1) & (y_true == 1)).sum())
-    fp = int(((y_pred == 1) & (y_true == 0)).sum())
+    tp_mask = (y_pred == 1) & (y_true == 1)
+    fp_mask = (y_pred == 1) & (y_true == 0)
+    tp = int(tp_mask.sum())
+    fp = int(fp_mask.sum())
 
-    revenue_saved = tp * success_rate * clv
+    by_tier: dict | None = None
+
+    if risk_tiers is not None and hasattr(cfg.business, "retention_success_rate_by_tier"):
+        risk_tiers = np.asarray(risk_tiers)
+        # Normalize to lowercase keys so config casing can never silently break matching
+        tier_rates_normalized = {
+            k.lower(): float(v)
+            for k, v in vars(cfg.business.retention_success_rate_by_tier).items()
+        }
+        default_rate = cfg.business.retention_success_rate
+
+        by_tier = {}
+        revenue_saved_total = 0.0
+        for tier in RISK_TIER_LABELS:  # canonical label list — single source of truth
+            tier_mask = risk_tiers == tier
+            tier_tp = int((tp_mask & tier_mask).sum())
+            tier_fp = int((fp_mask & tier_mask).sum())
+            tier_rate = tier_rates_normalized.get(tier.lower(), default_rate)
+            tier_revenue_saved = tier_tp * tier_rate * clv
+            revenue_saved_total += tier_revenue_saved
+            by_tier[tier] = {
+                "true_positives": tier_tp,
+                "false_positives": tier_fp,
+                "revenue_saved": float(tier_revenue_saved),
+                "success_rate": tier_rate,
+            }
+        revenue_saved = revenue_saved_total
+    else:
+        success_rate = cfg.business.retention_success_rate
+        revenue_saved = tp * success_rate * clv
+
     campaign_cost = (tp + fp) * campaign_cost_per
     net_roi = revenue_saved - campaign_cost
     roi_pct = (net_roi / campaign_cost * 100) if campaign_cost > 0 else 0.0
 
-    return {
+    result = {
         "true_positives": tp,
         "false_positives": fp,
         "revenue_saved": float(revenue_saved),
@@ -246,6 +298,9 @@ def retention_roi(
         "net_roi": float(net_roi),
         "roi_pct": float(roi_pct),
     }
+    if by_tier is not None:
+        result["by_tier"] = by_tier
+    return result
 
 
 def lift_curve(
@@ -293,6 +348,102 @@ def lift_curve(
 
 
 # ---------------------------------------------------------------------------
+# OOF threshold computation (honest — uses training data only)
+# ---------------------------------------------------------------------------
+
+def compute_oof_threshold(
+    model,
+    X_train: np.ndarray,
+    y_train: np.ndarray,
+    cfg: _DotDict,
+) -> float:
+    """
+    Find the optimal classification threshold using out-of-fold predictions
+    on training data only. No test-set information is used.
+
+    Threshold method is determined by cfg.models.threshold_method:
+
+    "cost_optimal" (default, recommended):
+        Minimises total business cost using the configured cost model
+        (clv_months × monthly_value for missed churners vs.
+        campaign_cost_fraction × monthly_value for false outreach).
+        Handles all churn rates correctly — does not degenerate at
+        low base rates (<10% churn) unlike the F1-optimal approach.
+
+    "f1_optimal" (legacy):
+        Maximises F1 score. Symmetric treatment of FP/FN costs.
+        Degenerates at low churn rates: drives threshold toward
+        near-zero, flags almost all customers. Retained for
+        backward compatibility and diagnostic comparison only.
+
+    The OOF approach: get predicted probabilities via K-fold
+    cross-validation on X_train (NEVER using test data), then find
+    the threshold on those OOF probabilities. This threshold is
+    applied at test time, avoiding the circular bias of fitting
+    threshold on the same data it is measured on.
+
+    Args:
+        model:   Fitted estimator with predict_proba().
+        X_train: Full training features (post-preprocessing).
+        y_train: Training labels.
+        cfg:     Project configuration object.
+
+    Returns:
+        float: Optimal threshold derived from OOF training predictions.
+    """
+    from sklearn.model_selection import StratifiedKFold, cross_val_predict
+
+    method = getattr(cfg.models, "threshold_method", "cost_optimal")
+    churn_rate = float(np.mean(y_train))
+
+    logger.info(
+        f"Computing OOF threshold ({method}) from {cfg.models.cv_folds}-fold CV "
+        f"on {len(y_train)} training samples "
+        f"(churn rate: {churn_rate:.1%})..."
+    )
+
+    cv = StratifiedKFold(
+        n_splits=cfg.models.cv_folds,
+        shuffle=True,
+        random_state=cfg.preprocessing.random_state,
+    )
+    oof_probs = cross_val_predict(
+        model, X_train, y_train,
+        cv=cv, method="predict_proba", n_jobs=1,
+    )[:, 1]
+
+    if method == "f1_optimal":
+        threshold = find_f1_optimal_threshold(y_train, oof_probs)
+        logger.info(f"OOF F1-optimal threshold: {threshold:.4f}")
+    else:
+        # "cost_optimal" — default and recommended
+        threshold = find_cost_optimal_threshold(y_train, oof_probs, cfg)
+        logger.info(
+            f"OOF cost-optimal threshold: {threshold:.4f} "
+            f"(churn rate {churn_rate:.1%})"
+        )
+
+    # Safety guard: if threshold is degenerate (flags >80% or <2% of
+    # training samples), log a strong warning. This can still happen
+    # on pathological datasets — the system should warn, not silently
+    # produce bad results.
+    flagged_rate = float((oof_probs >= threshold).mean())
+    if flagged_rate > 0.80:
+        logger.warning(
+            f"OOF threshold {threshold:.4f} flags {flagged_rate:.1%} of training "
+            f"samples — likely too low. Dataset churn rate: {churn_rate:.1%}. "
+            f"Consider checking for leakage or extremely low churn rates."
+        )
+    elif flagged_rate < 0.02:
+        logger.warning(
+            f"OOF threshold {threshold:.4f} flags only {flagged_rate:.1%} of "
+            f"training samples — likely too high. Dataset churn rate: {churn_rate:.1%}."
+        )
+
+    return threshold
+
+
+# ---------------------------------------------------------------------------
 # Main evaluation function
 # ---------------------------------------------------------------------------
 
@@ -301,6 +452,7 @@ def evaluate_model(
     y_true: np.ndarray,
     y_prob: np.ndarray,
     cfg: _DotDict,
+    oof_threshold: float | None = None,
 ) -> dict:
     """
     Run the full 12-metric evaluation for one model.
@@ -338,9 +490,17 @@ def evaluate_model(
     brier = float(brier_score_loss(y_true, y_prob))
     calibration = calibration_analysis(y_true, y_prob)
 
-    # --- Business metrics (at cost-optimal threshold) ---
-    rev_at_risk = revenue_at_risk(y_pred_cost, y_prob, cfg)
-    roi_data = retention_roi(y_pred_cost, y_true, cfg)
+    # --- Business metrics ---
+    # When oof_threshold is provided, revenue_at_risk and retention_roi use it
+    # so these figures are consistent with predictions_df in pipeline.py (H1 fix).
+    # Falls back to thresh_cost when oof_threshold is None (backward compat).
+    risk_tiers = _assign_risk_tiers(y_prob, cfg)
+    if oof_threshold is not None:
+        y_pred_for_revenue = (y_prob >= oof_threshold).astype(int)
+    else:
+        y_pred_for_revenue = y_pred_cost
+    rev_at_risk = revenue_at_risk(y_pred_for_revenue, y_prob, cfg)
+    roi_data = retention_roi(y_pred_for_revenue, y_true, cfg, risk_tiers=risk_tiers)
     lift_data = lift_curve(y_true, y_prob)
 
     metrics = {
