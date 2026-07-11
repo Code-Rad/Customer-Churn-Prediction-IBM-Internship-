@@ -1,0 +1,3 @@
+# Tell GitHub's language detector to classify notebooks as documentation,
+# not as the primary project language — Python should show as the main language.
+*.ipynb linguist-documentation=true
